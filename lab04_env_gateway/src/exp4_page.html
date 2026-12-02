@@ -1,0 +1,429 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#05080f">
+<title>ENV MONITOR · 实验4 串口网关</title>
+<style>
+  :root{
+    --bg:#05080f; --panel:rgba(15,23,42,.74); --line:rgba(56,189,248,.18);
+    --line2:rgba(148,163,184,.14); --text:#e6f1ff; --muted:#8aa0b8;
+    --cyan:#38bdf8; --teal:#22d3ee; --green:#34d399; --amber:#f59e0b;
+    --red:#ef4444; --violet:#a78bfa;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;min-height:100%}
+  body{
+    background:
+      radial-gradient(900px 500px at 80% -10%, rgba(34,211,238,.13), transparent 60%),
+      radial-gradient(700px 420px at -10% 20%, rgba(167,139,250,.11), transparent 55%),
+      var(--bg);
+    color:var(--text);
+    font-family:"Microsoft YaHei","PingFang SC","Noto Sans SC",system-ui,-apple-system,sans-serif;
+    -webkit-font-smoothing:antialiased;
+  }
+  body::before{
+    content:"";position:fixed;inset:0;pointer-events:none;z-index:0;
+    background:repeating-linear-gradient(0deg,rgba(148,163,184,.035) 0 1px,transparent 1px 4px);
+    mix-blend-mode:screen;
+  }
+  .wrap{position:relative;z-index:1;max-width:960px;margin:0 auto;padding:18px 16px 30px}
+  .top{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:16px}
+  .brand{display:flex;align-items:center;gap:10px;min-width:0}
+  .logo{
+    width:42px;height:42px;border-radius:12px;display:grid;place-items:center;flex:none;
+    background:linear-gradient(145deg,rgba(56,189,248,.22),rgba(34,211,238,.06));
+    border:1px solid rgba(56,189,248,.38);color:var(--cyan);
+    font:700 15px/1 "Consolas",monospace;letter-spacing:.5px;
+    box-shadow:0 0 22px rgba(56,189,248,.14) inset;
+  }
+  .brand h1{font-size:16px;letter-spacing:2.4px;margin:0;font-weight:700;white-space:nowrap}
+  .brand p{margin:3px 0 0;font-size:11px;color:var(--muted);letter-spacing:.8px}
+  .pill{
+    flex:none;display:inline-flex;align-items:center;gap:7px;padding:7px 11px;border-radius:999px;
+    font-size:12px;border:1px solid var(--line2);background:rgba(15,23,42,.7);color:var(--muted);
+    white-space:nowrap;
+  }
+  .pill::before{content:"";width:7px;height:7px;border-radius:50%;background:currentColor;box-shadow:0 0 9px currentColor}
+  .pill.ok{color:var(--green);border-color:rgba(52,211,153,.35)}
+  .pill.sensor_error{color:var(--amber);border-color:rgba(245,158,11,.4)}
+  .pill.stale{color:var(--amber);border-color:rgba(245,158,11,.4)}
+  .pill.disconnected,.pill.offline{color:var(--red);border-color:rgba(239,68,68,.4)}
+  .pill.waiting{color:var(--muted)}
+  .panel{
+    background:var(--panel);border:1px solid var(--line);border-radius:18px;
+    box-shadow:0 18px 50px rgba(0,0,0,.28);backdrop-filter:blur(10px);
+  }
+  .hero{padding:18px 18px 14px;position:relative;overflow:hidden}
+  .hero::after{
+    content:"";position:absolute;right:-70px;top:-90px;width:220px;height:220px;border-radius:50%;
+    background:radial-gradient(circle,rgba(56,189,248,.18),transparent 65%);
+  }
+  .hero-head{display:flex;align-items:center;justify-content:space-between;gap:8px;position:relative;z-index:1}
+  .eyebrow{font:600 10px/1 "Consolas",monospace;letter-spacing:2.4px;color:var(--cyan);opacity:.9}
+  .badge{font-size:10px;padding:4px 7px;border-radius:6px;border:1px solid rgba(245,158,11,.4);color:var(--amber);background:rgba(245,158,11,.08)}
+  .hidden{display:none!important}
+  .reading{display:flex;align-items:stretch;gap:10px;margin:20px 0 14px;position:relative;z-index:1}
+  .metric{flex:1;min-width:0}
+  .metric-label{font-size:12px;color:var(--muted);letter-spacing:2px;margin-bottom:2px}
+  .value{display:flex;align-items:baseline;gap:3px;line-height:.95;white-space:nowrap}
+  .value span:first-child{
+    font:700 clamp(54px,16vw,86px)/.9 "Consolas","SFMono-Regular",monospace;
+    letter-spacing:-3px;color:#f8fbff;text-shadow:0 0 28px rgba(56,189,248,.22);
+    font-variant-numeric:tabular-nums;
+  }
+  .value.humi span:first-child{color:#d9fbff;text-shadow:0 0 28px rgba(34,211,238,.2)}
+  .unit{font:600 14px/1 "Consolas",monospace;color:var(--cyan);letter-spacing:0}
+  .divider{width:1px;background:linear-gradient(180deg,transparent,var(--line),transparent);margin:2px 2px}
+  .hero-foot{display:flex;justify-content:space-between;gap:10px;padding-top:10px;border-top:1px solid var(--line2);font-size:12px;color:var(--muted)}
+  .hero-foot strong{color:var(--text);font-weight:600}
+  .grid{display:grid;gap:12px;margin-top:12px}
+  .card{padding:15px 16px}
+  .card-title{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:0 0 10px;font-size:12px;letter-spacing:1.6px;color:var(--muted);font-weight:600}
+  .card-title .tag{font:500 10px/1 "Consolas",monospace;color:var(--cyan);letter-spacing:.5px;border:1px solid var(--line);padding:4px 6px;border-radius:5px}
+  .kv{display:grid;grid-template-columns:1fr auto;gap:8px 12px;font-size:12px;line-height:1.5}
+  .kv dt{color:var(--muted);margin:0}
+  .kv dd{margin:0;color:var(--text);text-align:right;word-break:break-all}
+  .kv dd.mono{font-family:"Consolas",monospace;font-size:11.5px}
+  .error-banner{margin-top:10px;padding:9px 10px;border-radius:9px;border:1px solid rgba(245,158,11,.35);background:rgba(245,158,11,.08);color:#fcd34d;font-size:11.5px;line-height:1.5}
+  .trend-box{position:relative;height:160px;margin-top:2px}
+  canvas{width:100%;height:100%;display:block}
+  .legend{display:flex;gap:14px;flex-wrap:wrap;font-size:10.5px;color:var(--muted);margin-top:6px}
+  .legend i{display:inline-block;width:9px;height:3px;border-radius:2px;margin-right:5px;vertical-align:middle}
+  .sync{margin-top:12px;padding:16px}
+  .sync-row{display:flex;align-items:center;gap:12px}
+  button{
+    flex:none;border:0;border-radius:11px;padding:12px 16px;cursor:pointer;
+    background:linear-gradient(135deg,var(--cyan),var(--teal));color:#03111c;
+    font:700 13px/1 "Microsoft YaHei",sans-serif;letter-spacing:.5px;
+    box-shadow:0 8px 24px rgba(56,189,248,.2);transition:.15s transform,.15s opacity;
+  }
+  button:active{transform:translateY(1px)}
+  button:disabled{opacity:.55;cursor:not-allowed}
+  .sync-state{font-size:12px;line-height:1.5;color:var(--text)}
+  .sync-state small{display:block;color:var(--muted);font-size:10.5px;margin-top:3px}
+  .sync-state.ok{color:var(--green)}
+  .sync-state.bad{color:#fca5a5}
+  .sync-state.busy{color:#fcd34d}
+  .hint{margin-top:9px;font-size:10.5px;color:var(--muted);line-height:1.5}
+  footer{margin-top:16px;text-align:center;font-size:10px;color:#5f738a;line-height:1.7;letter-spacing:.3px}
+  body.offline .panel{border-color:rgba(239,68,68,.22)}
+  body.offline .value span:first-child{color:#8b9bb0;text-shadow:none}
+  @media (min-width:760px){
+    .wrap{max-width:1000px;padding:28px 24px 40px}
+    .grid{grid-template-columns:1fr 1fr}
+    .trend-panel{grid-column:span 2}
+    .sync{grid-column:span 2}
+    .reading{margin:26px 0 18px}
+    .value span:first-child{font-size:96px}
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="top">
+    <div class="brand">
+      <div class="logo">E4</div>
+      <div>
+        <h1>ENV MONITOR</h1>
+        <p>USART1 → GATEWAY → HTTP · 实验4</p>
+      </div>
+    </div>
+    <div id="connPill" class="pill waiting">连接中</div>
+  </header>
+
+  <main>
+    <section class="hero panel">
+      <div class="hero-head">
+        <span class="eyebrow">LIVE SENSOR / DHT11</span>
+        <span id="simBadge" class="badge hidden">模拟数据</span>
+      </div>
+      <div class="reading">
+        <div class="metric">
+          <div class="metric-label">温度</div>
+          <div class="value"><span id="temp">--</span><span class="unit">°C</span></div>
+        </div>
+        <div class="divider"></div>
+        <div class="metric">
+          <div class="metric-label">相对湿度</div>
+          <div class="value humi"><span id="humi">--</span><span class="unit">%RH</span></div>
+        </div>
+      </div>
+      <div class="hero-foot">
+        <span id="statusText">等待数据</span>
+        <span id="ageText">数据年龄 -- s</span>
+      </div>
+    </section>
+
+    <div class="grid">
+      <section class="panel card">
+        <h2 class="card-title">状态 <span class="tag" id="sampleCount">0 / 180</span></h2>
+        <dl class="kv">
+          <dt>串口连接</dt><dd id="connText">--</dd>
+          <dt>最近有效接收</dt><dd id="sampleTime" class="mono">--</dd>
+          <dt>设备时钟</dt><dd id="deviceTime" class="mono">--</dd>
+          <dt>数据年龄</dt><dd id="ageKv">--</dd>
+          <dt>样本序号</dt><dd id="seqText" class="mono">--</dd>
+        </dl>
+        <div id="errorBanner" class="error-banner hidden"></div>
+      </section>
+
+      <section class="panel card trend-panel">
+        <h2 class="card-title">趋势 <span class="tag">最近 180 条 · 2 s/点</span></h2>
+        <div class="trend-box"><canvas id="chart"></canvas></div>
+        <div class="legend">
+          <span><i style="background:#38bdf8"></i>温度 °C</span>
+          <span><i style="background:#22d3ee"></i>湿度 %RH</span>
+          <span style="margin-left:auto">左轴温度 / 右轴湿度</span>
+        </div>
+      </section>
+
+      <section class="panel sync">
+        <h2 class="card-title">校时 <span class="tag">POST /api/sync</span></h2>
+        <div class="sync-row">
+          <button id="syncBtn" type="button">校准设备时间</button>
+          <div id="syncState" class="sync-state">尚未校时<small>HTTP 202 只表示排队，不等于成功</small></div>
+        </div>
+        <div class="hint">网关取电脑本地日期时间 → 8×0xFF 探测 → 7 字节帧 → 设备校验后回 ACK,TIME,ACCEPTED 与 TIME,…,SYNC；只有回读匹配才置成功。</div>
+      </section>
+    </div>
+  </main>
+
+  <footer>
+    数据来自 DHT11 硬件测量 · 采样 2 s · 超过 7 s 无有效样本标记过期<br>
+    历史仅保存在电脑内存（最多 180 条），网关重启清空 · 端口 8765
+  </footer>
+</div>
+
+<script>
+(() => {
+  "use strict";
+  const $ = (id) => document.getElementById(id);
+  const el = {
+    connPill: $("connPill"), simBadge: $("simBadge"), temp: $("temp"), humi: $("humi"),
+    statusText: $("statusText"), ageText: $("ageText"), connText: $("connText"),
+    sampleTime: $("sampleTime"), deviceTime: $("deviceTime"), ageKv: $("ageKv"),
+    seqText: $("seqText"), sampleCount: $("sampleCount"), errorBanner: $("errorBanner"),
+    syncBtn: $("syncBtn"), syncState: $("syncState"), chart: $("chart"),
+  };
+  const LABEL = {
+    ok: "正常", stale: "数据过期", sensor_error: "传感器异常",
+    disconnected: "设备断开", waiting: "等待有效数据", offline: "服务不可用",
+  };
+  let lastHistory = [];
+  let fastTimer = null;
+  let pollTimer = null;
+  let inflight = false;
+
+  function setPill(kind, text) {
+    el.connPill.className = "pill " + kind;
+    el.connPill.textContent = text;
+  }
+
+  function fmtAge(age) {
+    if (age === null || age === undefined) return "--";
+    return age.toFixed(1) + " s";
+  }
+
+  function render(data) {
+    const st = data.status || "waiting";
+    setPill(st, LABEL[st] || st);
+    if (data.simulated) el.simBadge.classList.remove("hidden");
+    el.statusText.textContent = data.status_text || LABEL[st] || "--";
+    el.connText.textContent = data.connection_detail || (data.connected ? "已连接" : "未连接");
+    el.ageText.textContent = "数据年龄 " + fmtAge(data.sample_age_s);
+    el.ageKv.textContent = fmtAge(data.sample_age_s) + " / 阈值 7.0 s";
+    el.sampleTime.textContent = data.sample ? data.sample.time : "--";
+    el.deviceTime.textContent = data.device_time ? (data.device_time + " [" + data.device_time_source + "]") : "--";
+    el.seqText.textContent = data.sample ? String(data.sample.seq).padStart(4, "0") : "--";
+    el.temp.textContent = data.sample ? data.sample.temp : "--";
+    el.humi.textContent = data.sample ? data.sample.humi : "--";
+    el.sampleCount.textContent = (data.history ? data.history.length : 0) + " / " + (data.history_max || 180);
+
+    if (data.sensor_error) {
+      el.errorBanner.classList.remove("hidden");
+      el.errorBanner.textContent = "传感器错误 " + data.sensor_error +
+        (data.sensor_error_detail ? "：" + data.sensor_error_detail : "") +
+        "。旧读数与接收时间保留，不写入趋势。";
+    } else {
+      el.errorBanner.classList.add("hidden");
+    }
+
+    const sync = data.sync || {state: "idle", message: "尚未校时"};
+    el.syncState.className = "sync-state";
+    el.syncState.textContent = sync.message || "尚未校时";
+    const small = document.createElement("small");
+    if (sync.state === "success") {
+      el.syncState.classList.add("ok");
+      small.textContent = "TIME 回读匹配，校时成功";
+    } else if (sync.state === "failed") {
+      el.syncState.classList.add("bad");
+      small.textContent = "未成功，不能显示成功";
+    } else if (["queued", "probing", "sending", "waiting"].includes(sync.state)) {
+      el.syncState.classList.add("busy");
+      small.textContent = "已排队 / 等待设备 TIME 确认（HTTP 202 不是成功）";
+    } else {
+      small.textContent = "HTTP 202 只表示排队，不等于成功";
+    }
+    el.syncState.appendChild(small);
+    el.syncBtn.disabled = ["queued", "probing", "sending", "waiting"].includes(sync.state);
+
+    if (data.history) {
+      lastHistory = data.history;
+      drawChart(lastHistory);
+    }
+  }
+
+  function drawChart(history) {
+    const canvas = el.chart;
+    const dpr = window.devicePixelRatio || 1;
+    const w = canvas.clientWidth, h = canvas.clientHeight;
+    if (!w || !h) return;
+    canvas.width = Math.round(w * dpr);
+    canvas.height = Math.round(h * dpr);
+    const ctx = canvas.getContext("2d");
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, w, h);
+    const padL = 6, padR = 6, padT = 8, padB = 8;
+    const iw = w - padL - padR, ih = h - padT - padB;
+
+    // 网格
+    ctx.strokeStyle = "rgba(148,163,184,.13)";
+    ctx.lineWidth = 1;
+    for (let i = 0; i <= 3; i++) {
+      const y = padT + (ih * i) / 3;
+      ctx.beginPath(); ctx.moveTo(padL, y); ctx.lineTo(w - padR, y); ctx.stroke();
+    }
+
+    const data = history.slice(-180);
+    if (data.length < 2) {
+      ctx.fillStyle = "rgba(138,160,184,.8)";
+      ctx.font = "12px 'Microsoft YaHei', sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillText("等待有效样本…", w / 2, h / 2);
+      return;
+    }
+
+    const temps = data.map(d => d.temp);
+    const humis = data.map(d => d.humi);
+    let tMin = Math.min(...temps), tMax = Math.max(...temps);
+    let hMin = Math.min(...humis), hMax = Math.max(...humis);
+    if (tMax - tMin < 2) { tMax += 1; tMin -= 1; }
+    if (hMax - hMin < 4) { hMax += 2; hMin -= 2; }
+    const x = (i) => padL + (iw * i) / (data.length - 1);
+    const yT = (v) => padT + ih * (1 - (v - tMin) / (tMax - tMin));
+    const yH = (v) => padT + ih * (1 - (v - hMin) / (hMax - hMin));
+
+    // 温度填充
+    const grad = ctx.createLinearGradient(0, padT, 0, padT + ih);
+    grad.addColorStop(0, "rgba(56,189,248,.22)");
+    grad.addColorStop(1, "rgba(56,189,248,0)");
+    ctx.beginPath();
+    ctx.moveTo(x(0), padT + ih);
+    data.forEach((d, i) => ctx.lineTo(x(i), yT(d.temp)));
+    ctx.lineTo(x(data.length - 1), padT + ih);
+    ctx.closePath(); ctx.fillStyle = grad; ctx.fill();
+
+    // 温度线
+    ctx.beginPath();
+    data.forEach((d, i) => i ? ctx.lineTo(x(i), yT(d.temp)) : ctx.moveTo(x(i), yT(d.temp)));
+    ctx.strokeStyle = "#38bdf8"; ctx.lineWidth = 2.2; ctx.lineJoin = "round"; ctx.stroke();
+
+    // 湿度虚线
+    ctx.beginPath();
+    data.forEach((d, i) => i ? ctx.lineTo(x(i), yH(d.humi)) : ctx.moveTo(x(i), yH(d.humi)));
+    ctx.strokeStyle = "#22d3ee"; ctx.lineWidth = 1.8; ctx.setLineDash([5, 4]); ctx.stroke();
+    ctx.setLineDash([]);
+
+    // 末点
+    const last = data[data.length - 1];
+    ctx.beginPath(); ctx.arc(x(data.length - 1), yT(last.temp), 3.4, 0, Math.PI * 2);
+    ctx.fillStyle = "#38bdf8"; ctx.fill();
+    ctx.beginPath(); ctx.arc(x(data.length - 1), yH(last.humi), 3.0, 0, Math.PI * 2);
+    ctx.fillStyle = "#22d3ee"; ctx.fill();
+
+    // 轴范围
+    ctx.font = "10px 'Consolas', monospace";
+    ctx.fillStyle = "rgba(56,189,248,.8)"; ctx.textAlign = "left";
+    ctx.fillText(tMax + "°C", padL + 2, padT + 9);
+    ctx.fillText(tMin + "°C", padL + 2, padT + ih - 2);
+    ctx.fillStyle = "rgba(34,211,238,.8)"; ctx.textAlign = "right";
+    ctx.fillText(hMax + "%", w - padR - 2, padT + 9);
+    ctx.fillText(hMin + "%", w - padR - 2, padT + ih - 2);
+  }
+
+  async function getStatus() {
+    const ctrl = new AbortController();
+    const to = setTimeout(() => ctrl.abort(), 1600);
+    try {
+      const r = await fetch("/api/status?ts=" + Date.now(), {cache: "no-store", signal: ctrl.signal});
+      if (!r.ok) throw new Error("HTTP " + r.status);
+      const data = await r.json();
+      document.body.classList.remove("offline");
+      render(data);
+    } catch (e) {
+      document.body.classList.add("offline");
+      setPill("offline", "服务不可用");
+      el.statusText.textContent = "服务不可用：无法读取网关缓存";
+      el.connText.textContent = "网页请求失败（网关未运行或网络断开）";
+      el.errorBanner.classList.remove("hidden");
+      el.errorBanner.textContent = "未收到 /api/status 响应。此时不能显示“正常”，也不能把校时显示为成功。";
+    } finally {
+      clearTimeout(to);
+    }
+  }
+
+  async function poll() {
+    if (inflight) return;
+    inflight = true;
+    try { await getStatus(); } finally { inflight = false; }
+  }
+
+  async function syncNow() {
+    el.syncBtn.disabled = true;
+    el.syncState.className = "sync-state busy";
+    el.syncState.textContent = "正在提交…";
+    try {
+      const r = await fetch("/api/sync", {method: "POST", cache: "no-store"});
+      const body = await r.json().catch(() => ({}));
+      if (r.status === 202) {
+        el.syncState.className = "sync-state busy";
+        el.syncState.textContent = "HTTP 202 已排队（request " + (body.request_id || "?") + "），等待设备 TIME 确认…";
+        const small = document.createElement("small");
+        small.textContent = "202 只说明网关接单，不是校时成功";
+        el.syncState.appendChild(small);
+        startFastPoll();
+        return;
+      }
+      el.syncState.className = "sync-state bad";
+      el.syncState.textContent = body.message || ("校时请求失败：HTTP " + r.status);
+      poll();
+    } catch (e) {
+      el.syncState.className = "sync-state bad";
+      el.syncState.textContent = "无法连接网关：校时未提交";
+    } finally {
+      el.syncBtn.disabled = false;
+    }
+  }
+
+  function startFastPoll() {
+    if (fastTimer) clearInterval(fastTimer);
+    let n = 0;
+    fastTimer = setInterval(async () => {
+      n += 1;
+      await poll();
+      if (n >= 16) { clearInterval(fastTimer); fastTimer = null; }
+    }, 250);
+  }
+
+  el.syncBtn.addEventListener("click", syncNow);
+  window.addEventListener("resize", () => drawChart(lastHistory));
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) poll(); });
+
+  poll();
+  pollTimer = setInterval(poll, 1000);
+})();
+</script>
+</body>
+</html>

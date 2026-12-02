@@ -1,0 +1,47 @@
+# ========== STM32CubeMX 临时文件 ==========
+*.ioc.bak
+*.ioc~
+.MX/
+mxbackup/
+
+# ========== Keil MDK-ARM ==========
+*.uvgui*
+*.axf
+*.o
+*.d
+*.crf
+*.dep
+*.tra
+*.lnp
+*.htm
+*.map
+Debug/
+build/
+RTE/
+
+# 编译产物
+*.hex
+*.elf
+*.bin
+
+# ========== STM32CubeIDE ==========
+*/Debug/
+*/Release/
+.metadata/
+.cproject
+.project
+.settings/
+
+# ========== Python ==========
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+
+# ========== 通用杂项 ==========
+*.log
+*.swp
+*~
+.DS_Store
+Thumbs.db
